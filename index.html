@@ -170,6 +170,9 @@ const firebaseConfig={
 const $=id=>document.getElementById(id);
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getDatabase(app);
 let uid=null,room=null,roomRef=null,roomUnsub=null,playersUnsub=null,markerReady=false;
+let authReadyResolve,authReadyReject;
+const authReady=new Promise((resolve,reject)=>{authReadyResolve=resolve;authReadyReject=reject;});
+let authReadySettled=false;
 let ammo=30,reserve=120,health=100,reloading=false,gameStarted=false;
 let x=0,z=0,yaw=0,move={x:0,y:0},lastWrite=0,enemyNodes=new Map();
 const MAX_PLAYERS=10;
@@ -189,12 +192,42 @@ function randomCode(){return Math.random().toString(36).slice(2,8).toUpperCase()
 function playerRef(id=uid){return ref(db,`rooms/${room}/players/${id}`)}
 
 onAuthStateChanged(auth,user=>{
-  if(user){uid=user.uid;setStatus("Firebase bağlantısı hazır!");}
+  if(user){
+    uid=user.uid;
+    if(!authReadySettled){authReadySettled=true;authReadyResolve(user);}
+    setStatus("Firebase hesabı hazır. Veritabanı bağlantısı kontrol edilecek.");
+  }
+},error=>{
+  if(!authReadySettled){authReadySettled=true;authReadyReject(error);}
+  setStatus("Firebase kimlik doğrulama hatası: "+(error.code||error.message));
 });
-signInAnonymously(auth).catch(e=>setStatus("Firebase bağlantı hatası: "+e.message));
+signInAnonymously(auth).catch(e=>{
+  if(!authReadySettled){authReadySettled=true;authReadyReject(e);}
+  setStatus("Firebase giriş hatası: "+(e.code||e.message));
+});
+
+async function ensureFirebaseReady(){
+  if(!uid){
+    setStatus("Firebase girişi bekleniyor…");
+    try{await Promise.race([authReady,new Promise((_,reject)=>setTimeout(()=>reject(new Error("Giriş zaman aşımına uğradı. Sayfayı HTTPS üzerinden açıp tekrar dene.")),12000))]);}
+    catch(e){throw new Error("Firebase bağlantısı kurulamadı: "+(e.code||e.message));}
+  }
+  if(!uid)throw new Error("Firebase kullanıcı oturumu oluşmadı.");
+  return uid;
+}
+
+function explainFirebaseError(e){
+  const code=e?.code||"";
+  const message=e?.message||String(e);
+  if(code==="auth/operation-not-allowed")return "Anonim giriş kapalı. Firebase Authentication > Sign-in method > Anonymous seçeneğini etkinleştir.";
+  if(code==="auth/unauthorized-domain")return "Bu alan adı Firebase'de yetkili değil. Authentication > Settings > Authorized domains bölümüne sitenin alan adını ekle.";
+  if(code==="PERMISSION_DENIED"||message.toLowerCase().includes("permission_denied"))return "Realtime Database izni reddedildi. Firebase Realtime Database > Rules kurallarını kontrol et.";
+  if(code==="auth/network-request-failed"||message.toLowerCase().includes("network"))return "Firebase sunucusuna ulaşılamıyor. İnternetini, tarayıcı eklentilerini ve HTTPS bağlantısını kontrol et.";
+  return `Firebase hatası${code?" ("+code+")":""}: ${message}`;
+}
 
 async function createRoom(){
-  if(!uid)throw new Error("Firebase bağlantısı bekleniyor.");
+  await ensureFirebaseReady();
   let code=randomCode(),r=ref(db,"rooms/"+code);
   while((await get(r)).exists()){code=randomCode();r=ref(db,"rooms/"+code)}
   const initial={host:uid,started:false,createdAt:Date.now(),players:{
@@ -205,7 +238,7 @@ async function createRoom(){
   openLobby();
 }
 async function joinRoom(){
-  if(!uid)throw new Error("Firebase bağlantısı bekleniyor.");
+  await ensureFirebaseReady();
   const code=$("joinCode").value.trim().toUpperCase();
   if(!/^[A-Z0-9]{6}$/.test(code))throw new Error("6 karakterli lobi kodu gir.");
   const r=ref(db,"rooms/"+code),snap=await get(r);
@@ -299,7 +332,7 @@ function markerEvents(){
   const marker=$("arenaMarker");
   marker.addEventListener("markerFound",()=>{
     markerReady=true;$("scanHint").style.display="none";
-    say("AR alanı bulundu. Sanal joystick ile hareket et.");
+    say("AR alanı bulundu. Telefonu çevirerek etrafa bak.");
   });
   marker.addEventListener("markerLost",()=>{
     markerReady=false;$("scanHint").style.display="block";
@@ -308,11 +341,6 @@ function markerEvents(){
 }
 markerEvents();
 
-async function publishPosition(force=false){
-  if(!room||!uid)return;
-  const now=Date.now();if(!force&&now-lastWrite<180)return;lastWrite=now;
-  try{await update(playerRef(),{x:Number(x.toFixed(2)),z:Number(z.toFixed(2)),yaw:Number(yaw.toFixed(1)),health,alive:health>0})}catch(e){}
-}
 function movePlayer(){
   if(gameStarted && (move.x!==0 || move.y!==0)){
     const speed=0.012;
@@ -377,9 +405,9 @@ async function leaveGame(){
   room=null;roomRef=null;showScreen("home");
   $("scanHint").style.display="block";
 }
-$("create").onclick=()=>createRoom().catch(e=>alert(e.message));
-$("join").onclick=()=>joinRoom().catch(e=>alert(e.message));
-$("start").onclick=()=>startGame().catch(e=>alert(e.message));
+$("create").onclick=()=>createRoom().catch(e=>{const m=explainFirebaseError(e);setStatus(m);alert(m);});
+$("join").onclick=()=>joinRoom().catch(e=>{const m=explainFirebaseError(e);setStatus(m);alert(m);});
+$("start").onclick=()=>startGame().catch(e=>{const m=explainFirebaseError(e);setStatus(m);alert(m);});
 $("copy").onclick=()=>navigator.clipboard.writeText(room).then(()=>alert("Kod kopyalandı!")).catch(()=>alert("Kod: "+room));
 $("exit").onclick=leaveGame;$("leave").onclick=leaveGame;
 $("fire").addEventListener("pointerdown",e=>{e.preventDefault();fire()});
