@@ -36,7 +36,7 @@ button:disabled{opacity:.45}
 #crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;box-shadow:0 0 3px #000}
 #crosshair:before{left:10px;top:0;width:2px;height:22px}
 #crosshair:after{left:0;top:10px;width:22px;height:2px}
-#weapon{position:absolute;z-index:9;bottom:95px;right:20px;font-size:62px;filter:drop-shadow(0 3px 4px #000);pointer-events:none}
+#weapon{display:none}
 #message{position:absolute;z-index:10;bottom:170px;left:10px;right:10px;text-align:center;text-shadow:0 2px 4px #000;font-weight:bold;pointer-events:none}
 #controls{position:absolute;z-index:11;bottom:18px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end;gap:12px}
 #actions{display:flex;gap:9px;align-items:end;margin-left:auto}
@@ -87,7 +87,49 @@ a{color:#9bd4ff}
         material="color:#36d98a;opacity:0.8"></a-ring>
       <a-entity id="enemyLayer"></a-entity>
     </a-marker>
-    <a-entity camera id="arCamera"></a-entity>
+    <a-entity camera id="arCamera">
+      <!-- Kamera ile birlikte hareket eden, ekranda sabit duran düşük poligon FPS tüfeği -->
+      <a-entity id="fpsWeapon" position="0.36 -0.31 -0.78" rotation="0 0 0">
+        <!-- Ana gövde -->
+        <a-box position="0 0 0" width="0.13" height="0.15" depth="0.43"
+          material="color:#252b30;metalness:0.75;roughness:0.32"></a-box>
+        <!-- Üst ray -->
+        <a-box position="0 0.095 -0.015" width="0.075" height="0.025" depth="0.35"
+          material="color:#111619;metalness:0.65;roughness:0.4"></a-box>
+        <!-- Namlu: kameranın baktığı yöne uzanır -->
+        <a-cylinder position="0 0.015 -0.34" radius="0.027" height="0.42"
+          rotation="90 0 0" material="color:#151a1e;metalness:0.85;roughness:0.25"></a-cylinder>
+        <!-- Namlu ucu -->
+        <a-cylinder position="0 0.015 -0.555" radius="0.038" height="0.055"
+          rotation="90 0 0" material="color:#090d10;metalness:0.8;roughness:0.3"></a-cylinder>
+        <!-- El kundağı -->
+        <a-box position="0 -0.015 -0.22" width="0.105" height="0.105" depth="0.22"
+          material="color:#343b40;metalness:0.45;roughness:0.55"></a-box>
+        <!-- Şarjör -->
+        <a-box position="0 -0.145 0.015" width="0.085" height="0.22" depth="0.12"
+          rotation="-8 0 0" material="color:#171d21;metalness:0.55;roughness:0.5"></a-box>
+        <!-- Kabza -->
+        <a-box position="0 -0.17 0.16" width="0.09" height="0.22" depth="0.105"
+          rotation="-12 0 0" material="color:#202629;roughness:0.8"></a-box>
+        <!-- Dipçik -->
+        <a-box position="0 0.005 0.31" width="0.11" height="0.13" depth="0.27"
+          material="color:#20272b;metalness:0.35;roughness:0.65"></a-box>
+        <!-- Gez ve arpacık -->
+        <a-box position="0 0.13 0.025" width="0.035" height="0.055" depth="0.045"
+          material="color:#080b0d"></a-box>
+        <a-box position="0 0.075 -0.48" width="0.025" height="0.045" depth="0.035"
+          material="color:#080b0d"></a-box>
+        <!-- Yan detaylar -->
+        <a-box position="0.072 0.025 0.04" width="0.018" height="0.055" depth="0.16"
+          material="color:#59636a;metalness:0.7;roughness:0.4"></a-box>
+        <a-box position="-0.072 0.025 0.04" width="0.018" height="0.055" depth="0.16"
+          material="color:#59636a;metalness:0.7;roughness:0.4"></a-box>
+        <a-entity id="muzzleFlash" visible="false" position="0 0.015 -0.60">
+          <a-cone radius-bottom="0.075" radius-top="0.008" height="0.20"
+            rotation="90 0 0" material="color:#ffd45c;emissive:#ff8a00;emissiveIntensity:1.2;transparent:true;opacity:0.9"></a-cone>
+        </a-entity>
+      </a-entity>
+    </a-entity>
   </a-scene>
 
   <div id="hud">
@@ -97,7 +139,6 @@ a{color:#9bd4ff}
   </div>
   <button id="leave">ÇIK</button>
   <div id="crosshair"></div>
-  <div id="weapon">🔫</div>
   <div id="message">Hiro işaretini kameraya göster</div>
   <div id="scanHint">AR alanını başlatmak için aynı Hiro işaretini bütün telefonlarla tarayın.</div>
   <div id="damageFlash"></div>
@@ -294,6 +335,10 @@ async function fire(){
   if(reloading){say("Şarjör değiştiriliyor…");return}
   if(ammo<=0){say("Mermi bitti. Yenile!");return}
   ammo--;updateHud();say("Sanal atış!");
+  const rifle=$("fpsWeapon"),flash=$("muzzleFlash");
+  rifle.setAttribute("animation__recoil","property:position;to:0.36 -0.285 -0.72;dur:65;easing:easeOutQuad;dir:alternate;loop:2");
+  flash.setAttribute("visible","true");
+  setTimeout(()=>flash.setAttribute("visible","false"),100);
   const camera=$("arCamera").object3D;
   const raycaster=new THREE.Raycaster();
   raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
