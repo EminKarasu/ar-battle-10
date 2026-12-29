@@ -1,196 +1,348 @@
-
 <!DOCTYPE html>
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>AR BATTLE 10</title>
+<meta name="theme-color" content="#101419">
+<title>AR BATTLE 10 — AR FPS</title>
+
+<!-- A-Frame + AR.js: marker tabanlı AR, Android Chrome ve iOS Safari için -->
+<script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.7/aframe/build/aframe-ar.js"></script>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101419;color:white;font-family:Arial}
-.screen{display:none;min-height:100vh;padding:24px}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101419;color:#fff;font-family:Arial,sans-serif}
+.screen{display:none;position:fixed;inset:0;overflow:auto;padding:22px;background:#101419;z-index:20}
 .screen.active{display:flex;flex-direction:column}
-h1{text-align:center;letter-spacing:3px}
-input,button{width:100%;padding:15px;margin:8px 0;border:0;border-radius:9px;font-size:16px}
-input{background:#252d36;color:white}
-button{background:#23834c;color:white;font-weight:bold}
-.secondary{background:#303944}
-.small{color:#aeb7c0;font-size:13px;text-align:center}
-#players{padding:10px;background:#202832;border-radius:10px}
-.player{padding:10px;border-bottom:1px solid #46505a}
-#game{display:none;position:fixed;inset:0;background:#101419;overflow:hidden}
-#camera{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
-.hud{position:absolute;top:15px;left:15px;right:15px;display:flex;justify-content:space-between;background:#101419bb;padding:15px;border-radius:12px;font-weight:bold}
-.hud span{text-align:center}
-#weapon{position:absolute;bottom:30px;left:0;right:0;text-align:center;font-size:65px;text-shadow:0 2px 5px black}
-#message{position:absolute;bottom:110px;width:100%;text-align:center;text-shadow:0 2px 5px black}
-#leave{position:absolute;top:95px;right:15px;width:auto;background:#8c3030}
+h1{text-align:center;letter-spacing:2px;margin:12px 0}
+p{line-height:1.45}
+.small{font-size:13px;color:#aeb7c0;text-align:center}
+input,button{width:100%;padding:14px;margin:7px 0;border:0;border-radius:9px;font-size:16px}
+input{background:#252d36;color:#fff}
+button{background:#23834c;color:#fff;font-weight:bold}
+button.secondary{background:#303944}
+button:disabled{opacity:.45}
+#status{min-height:20px}
+#players{padding:8px 12px;background:#202832;border-radius:10px}
+.player-row{padding:10px 4px;border-bottom:1px solid #46505a}
+#arScreen{display:none;position:fixed;inset:0;background:#000;z-index:5}
+#scene{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:absolute;z-index:8;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:6px;padding:11px 8px;background:#101419d9;border:1px solid #ffffff22;border-radius:12px;font-size:12px;font-weight:bold;pointer-events:none}
+.stat{text-align:center;min-width:0}
+.stat b{display:block;font-size:17px;margin-top:3px}
+#leave{position:absolute;z-index:12;top:76px;right:12px;width:auto;padding:9px 13px;background:#8c3030}
+#crosshair{position:absolute;z-index:9;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);pointer-events:none}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;box-shadow:0 0 3px #000}
+#crosshair:before{left:10px;top:0;width:2px;height:22px}
+#crosshair:after{left:0;top:10px;width:22px;height:2px}
+#weapon{position:absolute;z-index:9;bottom:95px;right:20px;font-size:62px;filter:drop-shadow(0 3px 4px #000);pointer-events:none}
+#message{position:absolute;z-index:10;bottom:170px;left:10px;right:10px;text-align:center;text-shadow:0 2px 4px #000;font-weight:bold;pointer-events:none}
+#controls{position:absolute;z-index:11;bottom:18px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end;gap:12px}
+#actions{display:flex;gap:9px;align-items:end;margin-left:auto}
+.action{width:68px;height:68px;border-radius:50%;padding:4px;margin:0;background:#a52d2d;border:2px solid #ffffffaa;font-size:13px}
+#reload{background:#344e75}
+#scanHint{position:absolute;z-index:10;left:12px;right:12px;top:47%;transform:translateY(-50%);text-align:center;padding:14px;background:#101419d9;border-radius:12px;pointer-events:none}
+#damageFlash{position:absolute;inset:0;z-index:10;background:#e22;opacity:0;pointer-events:none}
+a{color:#9bd4ff}
+@media(min-width:700px){.screen{max-width:520px;left:50%;transform:translateX(-50%);width:100%}}
 </style>
 </head>
 <body>
+
 <section id="home" class="screen active">
-<h1>AR BATTLE 10</h1>
-<p class="small">10 KİŞİLİK ÇEVRİMİÇİ OYUN</p>
-<input id="nickname" maxlength="16" placeholder="Oyuncu adın">
-<button id="create">LOBİ OLUŞTUR</button>
-<input id="joinCode" maxlength="6" placeholder="Lobi kodunu gir">
-<button id="join" class="secondary">LOBİYE KATIL</button>
-<p id="status" class="small">Firebase bağlantısı bekleniyor...</p>
+  <h1>AR BATTLE 10</h1>
+  <p class="small">10 KİŞİLİK • AR FPS • ANDROID + iPHONE</p>
+  <input id="nickname" maxlength="16" placeholder="Oyuncu adın" autocomplete="nickname">
+  <button id="create">LOBİ OLUŞTUR</button>
+  <input id="joinCode" maxlength="6" placeholder="6 karakterli lobi kodu">
+  <button id="join" class="secondary">LOBİYE KATIL</button>
+  <p id="status" class="small">Firebase bağlantısı başlatılıyor…</p>
+  <p class="small">Kamera izni ve HTTPS bağlantısı gerekir. Oyun yalnızca sanal hedefler ve oyun efektleri içerir.</p>
 </section>
 
 <section id="lobby" class="screen">
-<h1>OYUN LOBİSİ</h1>
-<p class="small">ARKADAŞLARINA BU KODU GÖNDER</p>
-<h1 id="roomCode">------</h1>
-<button id="copy" class="secondary">KODU KOPYALA</button>
-<h3>OYUNCULAR</h3>
-<div id="players"></div>
-<button id="start">OYUNU BAŞLAT</button>
-<button id="exit" class="secondary">LOBİDEN ÇIK</button>
+  <h1>OYUN LOBİSİ</h1>
+  <p class="small">Arkadaşlarına bu kodu gönder</p>
+  <h1 id="roomCode">------</h1>
+  <button id="copy" class="secondary">KODU KOPYALA</button>
+  <h3>OYUNCULAR</h3>
+  <div id="players"></div>
+  <p class="small">Herkes aynı fiziksel AR işaretini (Hiro marker) kamerayla görmeli.</p>
+  <button id="start">OYUNU BAŞLAT</button>
+  <button id="exit" class="secondary">LOBİDEN ÇIK</button>
 </section>
 
-<section id="game">
-<video id="camera" autoplay playsinline muted></video>
-<div class="hud">
-<span>❤️ CAN<br><b id="health">100</b></span>
-<span>🔫 MERMİ<br><b id="ammo">30 / 120</b></span>
-<span>🔫 SİLAH<br><b>TÜFEK</b></span>
+<div id="arScreen">
+  <a-scene id="scene" embedded vr-mode-ui="enabled:false"
+    renderer="logarithmicDepthBuffer:true; colorManagement:true"
+    arjs="sourceType:webcam; facingMode:environment; debugUIEnabled:false; trackingMethod:best;">
+    <a-assets>
+      <a-mixin id="bodyMat" material="color:#25a8ff; metalness:0.15; roughness:0.7"></a-mixin>
+    </a-assets>
+    <a-marker id="arenaMarker" preset="hiro" emitevents="true">
+      <a-cylinder position="0 0.005 0" radius="1.25" height="0.01"
+        material="color:#1d3340;opacity:0.35;transparent:true"></a-cylinder>
+      <a-ring position="0 0.014 0" rotation="-90 0 0" radius-inner="1.18" radius-outer="1.21"
+        material="color:#36d98a;opacity:0.8"></a-ring>
+      <a-entity id="enemyLayer"></a-entity>
+    </a-marker>
+    <a-entity camera id="arCamera"></a-entity>
+  </a-scene>
+
+  <div id="hud">
+    <div class="stat">❤️ CAN<b id="health">100</b></div>
+    <div class="stat">🔫 MERMİ<b id="ammo">30 / 120</b></div>
+    <div class="stat">👥 OYUNCU<b id="count">1 / 10</b></div>
+  </div>
+  <button id="leave">ÇIK</button>
+  <div id="crosshair"></div>
+  <div id="weapon">🔫</div>
+  <div id="message">Hiro işaretini kameraya göster</div>
+  <div id="scanHint">AR alanını başlatmak için aynı Hiro işaretini bütün telefonlarla tarayın.</div>
+  <div id="damageFlash"></div>
+  <div id="controls">
+    <div id="actions">
+      <button id="reload" class="action">YENİLE</button>
+      <button id="fire" class="action">ATEŞ</button>
+    </div>
+  </div>
 </div>
-<button id="leave">ÇIK</button>
-<div id="message">Ekrana dokunarak sanal atış yap</div>
-<div id="weapon">🔫</div>
-</section>
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getDatabase,ref,set,get,update,onValue,remove,onDisconnect} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getDatabase,ref,set,get,update,onValue,remove,onDisconnect,runTransaction
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const firebaseConfig={
-apiKey:"AIzaSyCc4DR_WJkcjIX-IwbBBln3dkO5id_H3pE",
-authDomain:"ar-battle-10.firebaseapp.com",
-databaseURL:"https://ar-battle-10-default-rtdb.firebaseio.com",
-projectId:"ar-battle-10",
-storageBucket:"ar-battle-10.firebasestorage.app",
-messagingSenderId:"402481102879",
-appId:"1:402481102879:web:10a7be0a45aa81a32c552a"
+  apiKey:"AIzaSyCc4DR_WJkcjIX-IwbBBln3dkO5id_H3pE",
+  authDomain:"ar-battle-10.firebaseapp.com",
+  databaseURL:"https://ar-battle-10-default-rtdb.firebaseio.com",
+  projectId:"ar-battle-10",
+  storageBucket:"ar-battle-10.firebasestorage.app",
+  messagingSenderId:"402481102879",
+  appId:"1:402481102879:web:10a7be0a45aa81a32c552a"
 };
 
-const app=initializeApp(firebaseConfig);
-const auth=getAuth(app);
-const db=getDatabase(app);
 const $=id=>document.getElementById(id);
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getDatabase(app);
+let uid=null,room=null,roomRef=null,roomUnsub=null,playersUnsub=null,markerReady=false;
+let ammo=30,reserve=120,health=100,reloading=false,gameStarted=false;
+let x=0,z=0,yaw=0,move={x:0,y:0},lastWrite=0,enemyNodes=new Map();
+const MAX_PLAYERS=10;
 
-let uid=null,room=null,roomRef=null,unsubscribe=null,stream=null;
-let ammo=30;
-
-function show(id){
-document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
-$("game").style.display="none";
-if(id==="game")$("game").style.display="block";
-else $(id).classList.add("active");
+function showScreen(id){
+  $("home").classList.remove("active");$("lobby").classList.remove("active");
+  $("arScreen").style.display=id==="ar"?"block":"none";
+  if(id==="home"||id==="lobby")$(id).classList.add("active");
 }
-
-function name(){
-return $("nickname").value.trim().slice(0,16)||"Oyuncu";
+function playerName(){return $("nickname").value.trim().slice(0,16)||"Oyuncu"}
+function say(t){$("message").textContent=t}
+function setStatus(t){$("status").textContent=t}
+function updateHud(){
+  $("health").textContent=health;$("ammo").textContent=`${ammo} / ${reserve}`;
 }
+function randomCode(){return Math.random().toString(36).slice(2,8).toUpperCase()}
+function playerRef(id=uid){return ref(db,`rooms/${room}/players/${id}`)}
 
-signInAnonymously(auth).then(result=>{
-uid=result.user.uid;
-$("status").textContent="Firebase bağlantısı hazır!";
-}).catch(error=>{
-$("status").textContent="Bağlantı hatası: "+error.message;
+onAuthStateChanged(auth,user=>{
+  if(user){uid=user.uid;setStatus("Firebase bağlantısı hazır!");}
 });
+signInAnonymously(auth).catch(e=>setStatus("Firebase bağlantı hatası: "+e.message));
 
 async function createRoom(){
-if(!uid)return alert("Firebase bağlantısı bekleniyor.");
-const code=Math.random().toString(36).slice(2,8).toUpperCase();
-const r=ref(db,"rooms/"+code);
-const old=await get(r);
-if(old.exists())return createRoom();
-await set(r,{host:uid,started:false,players:{[uid]:{name:name()}}});
-room=code;roomRef=r;
-await onDisconnect(ref(db,`rooms/${code}/players/${uid}`)).remove();
-openLobby();
+  if(!uid)throw new Error("Firebase bağlantısı bekleniyor.");
+  let code=randomCode(),r=ref(db,"rooms/"+code);
+  while((await get(r)).exists()){code=randomCode();r=ref(db,"rooms/"+code)}
+  const initial={host:uid,started:false,createdAt:Date.now(),players:{
+    [uid]:{name:playerName(),health:100,x:0,z:0,yaw:0,joinedAt:Date.now(),alive:true}
+  }};
+  await set(r,initial);room=code;roomRef=r;
+  await onDisconnect(ref(db,`rooms/${code}/players/${uid}`)).remove();
+  openLobby();
 }
-
 async function joinRoom(){
-if(!uid)return alert("Firebase bağlantısı bekleniyor.");
-const code=$("joinCode").value.trim().toUpperCase();
-if(code.length!==6)return alert("6 karakterli kod gir.");
-const r=ref(db,"rooms/"+code);
-const snap=await get(r);
-if(!snap.exists())return alert("Lobi bulunamadı.");
-const data=snap.val();
-if(data.started)return alert("Oyun başlamış.");
-if(Object.keys(data.players||{}).length>=10)return alert("Lobi dolu.");
-await set(ref(db,`rooms/${code}/players/${uid}`),{name:name()});
-room=code;roomRef=r;
-await onDisconnect(ref(db,`rooms/${code}/players/${uid}`)).remove();
-openLobby();
+  if(!uid)throw new Error("Firebase bağlantısı bekleniyor.");
+  const code=$("joinCode").value.trim().toUpperCase();
+  if(!/^[A-Z0-9]{6}$/.test(code))throw new Error("6 karakterli lobi kodu gir.");
+  const r=ref(db,"rooms/"+code),snap=await get(r);
+  if(!snap.exists())throw new Error("Lobi bulunamadı.");
+  const data=snap.val(),members=data.players||{};
+  if(data.started)throw new Error("Oyun başlamış.");
+  if(Object.keys(members).length>=MAX_PLAYERS)throw new Error("Lobi dolu.");
+  await set(ref(db,`rooms/${code}/players/${uid}`),{
+    name:playerName(),health:100,x:0,z:0,yaw:0,joinedAt:Date.now(),alive:true
+  });
+  room=code;roomRef=r;
+  await onDisconnect(ref(db,`rooms/${code}/players/${uid}`)).remove();
+  openLobby();
 }
-
 function openLobby(){
-$("roomCode").textContent=room;
-show("lobby");
-if(unsubscribe)unsubscribe();
-unsubscribe=onValue(roomRef,snap=>{
-const data=snap.val();
-if(!data)return;
-$("players").innerHTML="";
-Object.entries(data.players||{}).forEach(([id,p])=>{
-const div=document.createElement("div");
-div.className="player";
-div.textContent=p.name+(id===data.host?" 👑":"");
-$("players").appendChild(div);
-});
-if(data.started&&$("game").style.display!=="block")openGame();
-});
+  $("roomCode").textContent=room;showScreen("lobby");
+  if(roomUnsub)roomUnsub();
+  roomUnsub=onValue(roomRef,snap=>{
+    const data=snap.val();if(!data){say("Lobi kapatıldı.");return}
+    $("players").replaceChildren();
+    Object.entries(data.players||{}).forEach(([id,p])=>{
+      const div=document.createElement("div");div.className="player-row";
+      div.textContent=(p.name||"Oyuncu")+(id===data.host?" 👑":"")+(id===uid?" (Sen)":"");
+      $("players").appendChild(div);
+    });
+    $("start").disabled=data.host!==uid;
+    $("start").textContent=data.host===uid?"OYUNU BAŞLAT":"LİDERİN BAŞLATMASI BEKLENİYOR";
+    if(data.started&&!gameStarted)startARGame();
+  });
 }
-
 async function startGame(){
-const snap=await get(roomRef);
-if(snap.val().host!==uid)return alert("Sadece lobi lideri başlatabilir.");
-await update(roomRef,{started:true});
+  const snap=await get(roomRef),data=snap.val();
+  if(data.host!==uid)throw new Error("Sadece lobi lideri başlatabilir.");
+  await update(roomRef,{started:true});
 }
+async function startARGame(){
+  if(gameStarted)return;gameStarted=true;showScreen("ar");say("Kamera başlatılıyor…");
+  try{
+    // AR.js kamera akışını kendisi açar. HTTPS ve kamera izni gerekir.
+    await new Promise((resolve,reject)=>{
+      const scene=$("scene");
+      const timer=setTimeout(()=>reject(new Error("AR başlatılamadı. HTTPS ve kamera iznini kontrol et.")),18000);
+      scene.addEventListener("renderstart",()=>{clearTimeout(timer);resolve()},{once:true});
+    });
+    say("Hiro işaretini kameraya göster.");
+  }catch(e){say(e.message);$("scanHint").textContent=e.message}
+  subscribePlayers();
+}
+function subscribePlayers(){
+  if(playersUnsub)playersUnsub();
+  playersUnsub=onValue(ref(db,`rooms/${room}/players`),snap=>{
+    const all=snap.val()||{},ids=Object.keys(all);
+    $("count").textContent=`${ids.length} / 10`;
+    for(const [id,node] of enemyNodes){
+      if(!all[id]||id===uid){node.remove();enemyNodes.delete(id)}
+    }
+    for(const [id,p] of Object.entries(all)){
+      if(id===uid)continue;
+      let node=enemyNodes.get(id);
+      if(!node){node=makeAvatar(id,p.name||"Oyuncu");enemyNodes.set(id,node);$("enemyLayer").appendChild(node)}
+      node.setAttribute("position",`${Number(p.x)||0} 0 ${Number(p.z)||0}`);
+      node.setAttribute("rotation",`0 ${Number(p.yaw)||0} 0`);
+      const label=node.querySelector(".nameTag");
+      if(label)label.setAttribute("value",`${p.name||"Oyuncu"} • ${p.health??100} CAN`);
+      node.dataset.health=String(p.health??100);
+      node.dataset.alive=String(p.alive!==false);
+      node.setAttribute("visible",p.alive!==false);
+    }
+    const me=all[uid];
+    if(me){health=Number(me.health??100);updateHud()}
+  });
+}
+function makeAvatar(id,n){
+  const root=document.createElement("a-entity");
+  root.classList.add("enemy");root.dataset.playerId=id;
+  const torso=document.createElement("a-box");
+  torso.setAttribute("position","0 0.78 0");torso.setAttribute("width","0.38");
+  torso.setAttribute("height","0.68");torso.setAttribute("depth","0.22");
+  torso.setAttribute("material","color:#d94b4b;roughness:0.8");
+  const head=document.createElement("a-sphere");
+  head.setAttribute("position","0 1.25 0");head.setAttribute("radius","0.19");
+  head.setAttribute("material","color:#f0c5a0");
+  const label=document.createElement("a-text");label.classList.add("nameTag");
+  label.setAttribute("value",n);label.setAttribute("position","0 1.58 0");
+  label.setAttribute("align","center");label.setAttribute("color","#ffffff");
+  label.setAttribute("width","2.5");label.setAttribute("look-at","[camera]");
+  root.append(torso,head,label);
+  return root;
+}
+function markerEvents(){
+  const marker=$("arenaMarker");
+  marker.addEventListener("markerFound",()=>{
+    markerReady=true;$("scanHint").style.display="none";
+    say("AR alanı bulundu. Sanal joystick ile hareket et.");
+  });
+  marker.addEventListener("markerLost",()=>{
+    markerReady=false;$("scanHint").style.display="block";
+    say("AR işareti kayboldu. Tekrar kameraya göster.");
+  });
+}
+markerEvents();
 
-async function openGame(){
-show("game");
-try{
-stream=await navigator.mediaDevices.getUserMedia({
-video:{facingMode:"environment"},audio:false
-});
-$("camera").srcObject=stream;
-}catch(e){
-$("message").textContent="Kamera izni gerekli. HTTPS üzerinden aç.";
+async function publishPosition(force=false){
+  if(!room||!uid)return;
+  const now=Date.now();if(!force&&now-lastWrite<180)return;lastWrite=now;
+  try{await update(playerRef(),{x:Number(x.toFixed(2)),z:Number(z.toFixed(2)),yaw:Number(yaw.toFixed(1)),health,alive:health>0})}catch(e){}
 }
+function movePlayer(){
+  if(gameStarted && (move.x!==0 || move.y!==0)){
+    const speed=0.012;
+    x=Math.max(-1.05,Math.min(1.05,x+move.x*speed));
+    z=Math.max(-1.05,Math.min(1.05,z+move.y*speed));
+    publishPosition();
+  }
+  requestAnimationFrame(movePlayer);
 }
-
-async function leave(){
-if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
-if(unsubscribe){unsubscribe();unsubscribe=null;}
-if(room&&uid)await remove(ref(db,`rooms/${room}/players/${uid}`));
-room=null;roomRef=null;
-show("home");
+// Oyuncu konumu sabit kalır. Telefonu/cihazı çevirmek kamerayı
+// ve nişangâhı doğal olarak döndürür; sanal joystick kullanılmaz.
+async function publishPosition(force=false){
+  if(!room||!uid)return;
+  const now=Date.now();if(!force&&now-lastWrite<500)return;lastWrite=now;
+  try{await update(playerRef(),{x:0,z:0,yaw:0,health,alive:health>0})}catch(e){}
 }
-
+async function fire(){
+  if(!gameStarted||!markerReady){say("Önce AR işaretini tara.");return}
+  if(health<=0){say("Canın bitti. Bu turda elendin.");return}
+  if(reloading){say("Şarjör değiştiriliyor…");return}
+  if(ammo<=0){say("Mermi bitti. Yenile!");return}
+  ammo--;updateHud();say("Sanal atış!");
+  const camera=$("arCamera").object3D;
+  const raycaster=new THREE.Raycaster();
+  raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+  const targets=[...$("enemyLayer").querySelectorAll(".enemy")].filter(n=>n.dataset.alive!=="false");
+  const meshes=[];
+  targets.forEach(n=>n.object3D.traverse(o=>{if(o.isMesh)meshes.push(o)}));
+  const hits=raycaster.intersectObjects(meshes,false);
+  if(hits.length){
+    let node=hits[0].object.el;
+    while(node&&!node.classList.contains("enemy"))node=node.parentElement;
+    if(node){
+      const id=node.dataset.playerId;
+      // Prototipte hasar Firebase transaction ile atomik azaltılır.
+      const hpRef=ref(db,`rooms/${room}/players/${id}/health`);
+      const result=await runTransaction(hpRef,current=>Math.max(0,(Number(current)||0)-20));
+      if(result.committed){say("İSABET! -20 CAN");}
+    }
+  }
+  $("damageFlash").style.opacity="0.12";setTimeout(()=>$("damageFlash").style.opacity="0",90);
+  await publishPosition(true);
+}
+async function reload(){
+  if(reloading||ammo===30||reserve<=0)return;
+  reloading=true;say("Şarjör değiştiriliyor…");
+  $("reload").disabled=true;
+  await new Promise(r=>setTimeout(r,1500));
+  const needed=30-ammo,take=Math.min(needed,reserve);ammo+=take;reserve-=take;
+  reloading=false;$("reload").disabled=false;updateHud();say("Hazır!");
+}
+async function leaveGame(){
+  gameStarted=false;markerReady=false;
+  if(roomUnsub){roomUnsub();roomUnsub=null}
+  if(playersUnsub){playersUnsub();playersUnsub=null}
+  enemyNodes.clear();
+  try{if(room&&uid)await remove(playerRef())}catch(e){}
+  room=null;roomRef=null;showScreen("home");
+  $("scanHint").style.display="block";
+}
 $("create").onclick=()=>createRoom().catch(e=>alert(e.message));
 $("join").onclick=()=>joinRoom().catch(e=>alert(e.message));
 $("start").onclick=()=>startGame().catch(e=>alert(e.message));
-$("copy").onclick=()=>navigator.clipboard.writeText(room).then(()=>alert("Kod kopyalandı!"));
-$("exit").onclick=leave;
-$("leave").onclick=leave;
+$("copy").onclick=()=>navigator.clipboard.writeText(room).then(()=>alert("Kod kopyalandı!")).catch(()=>alert("Kod: "+room));
+$("exit").onclick=leaveGame;$("leave").onclick=leaveGame;
+$("fire").addEventListener("pointerdown",e=>{e.preventDefault();fire()});
+$("reload").onclick=reload;
+updateHud();
+requestAnimationFrame(movePlayer);
 
-$("game").addEventListener("click",e=>{
-if(e.target.id==="leave")return;
-if(ammo>0){
-ammo--;
-$("ammo").textContent=ammo+" / 120";
-$("message").textContent="Sanal atış!";
-}else{
-$("message").textContent="Mermi bitti!";
-}
-});
+// AR.js can start only from a secure origin (HTTPS or localhost).
 </script>
 </body>
 </html>
