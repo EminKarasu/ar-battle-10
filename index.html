@@ -170,6 +170,12 @@ const firebaseConfig={
 const $=id=>document.getElementById(id);
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getDatabase(app);
 let uid=null,room=null,roomRef=null,roomUnsub=null,playersUnsub=null,markerReady=false;
+// AR.js kamera olayları sayfa açılırken gelebilir; olayları en baştan dinle.
+let arCameraReady=false,arCameraError=null;
+window.addEventListener("camera-init",()=>{arCameraReady=true;arCameraError=null;});
+window.addEventListener("camera-error",event=>{
+  arCameraError=event?.error||event?.detail?.error||event?.detail||new Error("Kamera açılamadı.");
+});
 let authReadyResolve,authReadyReject;
 const authReady=new Promise((resolve,reject)=>{authReadyResolve=resolve;authReadyReject=reject;});
 let authReadySettled=false;
@@ -274,17 +280,66 @@ async function startGame(){
   if(data.host!==uid)throw new Error("Sadece lobi lideri başlatabilir.");
   await update(roomRef,{started:true});
 }
+function cameraErrorMessage(error){
+  const name=error?.name||error?.code||"";
+  const msg=error?.message||String(error||"");
+  if(!window.isSecureContext){
+    return "Kamera için güvenli bağlantı gerekli. Sayfayı HTTPS üzerinden aç (veya bilgisayarda localhost kullan).";
+  }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    return "Bu tarayıcı kamera erişimini desteklemiyor. Güncel Chrome veya Safari ile HTTPS üzerinden aç.";
+  }
+  if(name==="NotAllowedError"||name==="PermissionDeniedError"||name==="SecurityError"){
+    return "Kamera izni reddedildi. Tarayıcı/site ayarlarından kamera iznini İzin ver yap, sonra sayfayı yenile.";
+  }
+  if(name==="NotFoundError"||name==="DevicesNotFoundError"){
+    return "Kamera bulunamadı. Cihazında çalışan bir kamera olduğundan emin ol.";
+  }
+  if(name==="NotReadableError"||name==="TrackStartError"){
+    return "Kamera başka bir uygulama tarafından kullanılıyor olabilir. Diğer kamera uygulamalarını kapatıp yeniden dene.";
+  }
+  return msg?`Kamera hatası (${name||"bilinmeyen"}): ${msg}`:"Kamera başlatılamadı. HTTPS ve kamera iznini kontrol et.";
+}
+function hasLiveCameraVideo(){
+  return [...document.querySelectorAll("video")].some(video=>{
+    const stream=video.srcObject;
+    return !!stream && stream.getVideoTracks().some(track=>track.readyState==="live") &&
+      (video.readyState>=2 || video.videoWidth>0);
+  });
+}
+async function waitForARCamera(){
+  if(!window.isSecureContext)throw new Error(cameraErrorMessage());
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error(cameraErrorMessage());
+  if(arCameraError)throw new Error(cameraErrorMessage(arCameraError));
+  if(arCameraReady||hasLiveCameraVideo())return;
+  await new Promise((resolve,reject)=>{
+    let finished=false;
+    const finish=(error)=>{
+      if(finished)return;finished=true;clearInterval(poll);clearTimeout(timer);
+      error?reject(error):resolve();
+    };
+    const poll=setInterval(()=>{
+      if(arCameraError)finish(new Error(cameraErrorMessage(arCameraError)));
+      else if(arCameraReady||hasLiveCameraVideo())finish();
+    },250);
+    const timer=setTimeout(()=>{
+      finish(new Error("Kamera akışı başlamadı. Sayfayı HTTPS üzerinden açtığını ve tarayıcı ayarlarında bu siteye kamera izni verdiğini kontrol et. İzin verdikten sonra sayfayı yenile."));
+    },22000);
+    // Başka bir dosyanın önceden başlattığı kamera varsa yukarıdaki kontroller yakalar.
+  });
+}
 async function startARGame(){
   if(gameStarted)return;gameStarted=true;showScreen("ar");say("Kamera başlatılıyor…");
   try{
-    // AR.js kamera akışını kendisi açar. HTTPS ve kamera izni gerekir.
-    await new Promise((resolve,reject)=>{
-      const scene=$("scene");
-      const timer=setTimeout(()=>reject(new Error("AR başlatılamadı. HTTPS ve kamera iznini kontrol et.")),18000);
-      scene.addEventListener("renderstart",()=>{clearTimeout(timer);resolve()},{once:true});
-    });
-    say("Hiro işaretini kameraya göster.");
-  }catch(e){say(e.message);$("scanHint").textContent=e.message}
+    // renderstart yalnızca A-Frame çizimini bildirir ve sayfa açılırken geçmiş olabilir.
+    // Bu nedenle AR.js'in kamera akışını bildiren camera-init olayını bekle.
+    await waitForARCamera();
+    say("Kamera hazır. Hiro işaretini kameraya göster.");
+  }catch(e){
+    gameStarted=false;
+    const message=e?.message||"Kamera başlatılamadı.";
+    say(message);$("scanHint").textContent=message;
+  }
   subscribePlayers();
 }
 function subscribePlayers(){
